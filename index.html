@@ -572,7 +572,7 @@
       const q = normText(ui.search.trim());
       const filtered = state.products.filter(p => {
         if (ui.selectedCategory !== "ALL" && p.cat !== ui.selectedCategory) return false;
-        if (q && !normText(p.name + " " + (p.notes || "")).includes(q)) return false;
+        if (q && !normText(p.name || "").includes(q)) return false;
         return true;
       });
 
