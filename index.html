@@ -379,9 +379,16 @@
         }, err => console.warn("Firestore products error:", err));
 
         roomRef.collection("meta").doc("config").onSnapshot(snap => {
-          if (snap.exists && Array.isArray(snap.data().locations)) {
-            state.locations = snap.data().locations;
-            if (!state.locations.includes(ui.defaultLocation) && state.locations.length) {
+          if (snap.exists && Array.isArray(snap.data().locations) && snap.data().locations.length) {
+            const locs = snap.data().locations.slice();
+            if (locs.includes("PALMA") && locs[0] !== "PALMA") {
+              locs.splice(locs.indexOf("PALMA"), 1);
+              locs.unshift("PALMA");
+            }
+            state.locations = locs;
+            if (!urlParams.has("ubic") && state.locations.includes("PALMA")) {
+              ui.defaultLocation = "PALMA";
+            } else if (!state.locations.includes(ui.defaultLocation)) {
               ui.defaultLocation = state.locations[0];
             }
             renderLocations();
@@ -565,7 +572,7 @@
       const q = normText(ui.search.trim());
       const filtered = state.products.filter(p => {
         if (ui.selectedCategory !== "ALL" && p.cat !== ui.selectedCategory) return false;
-        if (q && !normText(p.name + " " + p.notes + " " + p.cat).includes(q)) return false;
+        if (q && !normText(p.name + " " + (p.notes || "")).includes(q)) return false;
         return true;
       });
 
@@ -701,7 +708,17 @@
     // =========================================================
     // 8. ENLACE DE EVENTOS (SIEMPRE SE EJECUTA)
     // =========================================================
-    document.getElementById("searchInput").addEventListener("input", e => { ui.search = e.target.value; renderProducts(); });
+    const searchInputEl = document.getElementById("searchInput");
+    const syncSearch = () => {
+      ui.search = searchInputEl.value || "";
+      renderProducts();
+    };
+    searchInputEl.addEventListener("input", syncSearch);
+    searchInputEl.addEventListener("change", syncSearch);
+    searchInputEl.addEventListener("search", syncSearch);
+    searchInputEl.addEventListener("keydown", e => {
+      if (e.key === "Escape") { searchInputEl.value = ""; syncSearch(); }
+    });
     document.getElementById("defaultLocationSelect").addEventListener("change", e => { ui.defaultLocation = e.target.value; });
     document.getElementById("cartLocationFilter").addEventListener("change", e => { ui.cartLocation = e.target.value; renderCart(); });
     document.querySelectorAll(".cart-filter-btn").forEach(btn => {
@@ -762,12 +779,26 @@
           const dataUrl = await compressImage(file);
           if (cat) {
             cat.imageUrl = dataUrl;
-            if (cloudActive) roomRef.collection("categories").doc(cat.id).set(cat).catch(() => {});
+            if (cloudActive) {
+              try {
+                await roomRef.collection("categories").doc(cat.id).set(cat, { merge: true });
+              } catch (err) {
+                console.error("Error guardando foto categoría:", cat.name, err);
+                showToast("Error al guardar foto en " + cat.name);
+              }
+            }
             matched++;
           }
           if (prod) {
             prod.imageUrl = dataUrl;
-            if (cloudActive) roomRef.collection("products").doc(prod.id).set(prod).catch(() => {});
+            if (cloudActive) {
+              try {
+                await roomRef.collection("products").doc(prod.id).set(prod, { merge: true });
+              } catch (err) {
+                console.error("Error guardando foto producto:", prod.name, err);
+                showToast("Error al guardar foto en " + prod.name);
+              }
+            }
             matched++;
           }
         }
